@@ -1,3 +1,33 @@
+server:
+  port: ${PORT:8004}
+
 spring:
   application:
     name: matching-service
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:matching-service-group}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.Uber.*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.Uber.matchingservice.event.RideRequestedEvent
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    # SASL_SSL/SCRAM for Upstash is applied in main() when
+    # KAFKA_USERNAME / KAFKA_PASSWORD are set.
+
+location:
+  service:
+    url: ${LOCATION_SERVICE_URL:http://localhost:8002}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

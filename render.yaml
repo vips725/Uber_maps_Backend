@@ -1,0 +1,87 @@
+# Render Blueprint — Uber_maps_Backend
+# Dashboard: New > Blueprint > pick this repo. Fill the sync:false
+# Kafka values (Upstash) when prompted. See DEPLOY.md.
+services:
+  - type: web
+    name: uber-location-service
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: location-service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_DATA_REDIS_URL
+        fromService:
+          name: uber-redis
+          type: keyvalue
+          property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://*.vercel.app,http://localhost:*
+
+  - type: web
+    name: uber-ride-service
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: ride-service/ride-service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: uber-db
+          property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://*.vercel.app,http://localhost:*
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false  # Upstash Kafka endpoint, e.g. xxx-kafka.upstash.io:9092
+      - key: KAFKA_USERNAME
+        sync: false
+      - key: KAFKA_PASSWORD
+        sync: false
+      - key: KAFKA_SECURITY_PROTOCOL
+        value: SASL_SSL
+      - key: KAFKA_SASL_MECHANISM
+        value: SCRAM-SHA-256
+
+  - type: web
+    name: uber-matching-service
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: matching-service/matching-service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    envVars:
+      # Internal Render address of the location service (host:port).
+      # Feign adds http:// when no scheme is present.
+      - key: LOCATION_SERVICE_URL
+        fromService:
+          name: uber-location-service
+          type: web
+          property: hostport
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false  # Upstash Kafka endpoint, e.g. xxx-kafka.upstash.io:9092
+      - key: KAFKA_USERNAME
+        sync: false
+      - key: KAFKA_PASSWORD
+        sync: false
+      - key: KAFKA_SECURITY_PROTOCOL
+        value: SASL_SSL
+      - key: KAFKA_SASL_MECHANISM
+        value: SCRAM-SHA-256
+
+  - type: keyvalue
+    name: uber-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
+databases:
+  - name: uber-db
+    databaseName: uberapp
+    user: uber
+    plan: free
+    region: singapore

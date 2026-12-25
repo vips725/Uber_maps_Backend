@@ -9,6 +9,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+@Entity
 @Table(name = "rides")
 @Data
 @NoArgsConstructor
@@ -24,8 +25,7 @@ public class Ride {
     @Column(nullable = false)
     private String riderId;
 
-    @Column(nullable = false)
-    private String driverId;
+    private String driverId; // null until a driver is matched
 
     @Column(nullable = false)
     private double pickupLatitude;

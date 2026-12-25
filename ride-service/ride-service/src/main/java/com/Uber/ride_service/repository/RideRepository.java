@@ -7,7 +7,7 @@ import java.util.List;
 
 public interface RideRepository extends JpaRepository<Ride,String> {
 
-    List<Ride> findByIdOrderByCreatedAtDesc(String rideId);
+    List<Ride> findByRiderIdOrderByCreatedAtDesc(String riderId);
 
 
 }

@@ -75,7 +75,7 @@ public class RideService {
 
     public RideResponse startRide(String rideId){
         Ride ride = rideRepository.findById(rideId).orElseThrow(()->new RuntimeException("Ride not Found, current status is:"));
-        if(ride.getStatus()!=RideStatus.ACCEPTED){
+        if(ride.getStatus()!=RideStatus.ACCEPTED && ride.getStatus()!=RideStatus.MATCHING){
             throw new RuntimeException("Ride cannot be started"+ride.getStatus());
         }
         ride.setStatus((RideStatus.RIDE_STARTED));
@@ -92,7 +92,7 @@ public class RideService {
             throw new RuntimeException("Rided cannot be completed , Current status"+ride.getStatus());
         }
         ride.setStatus(RideStatus.COMPLETED);
-        ride.setStartedAt(LocalDateTime.now());
+        ride.setCompletedAt(LocalDateTime.now());
         ride.setActualFare(ride.getEstimatedFare());
         rideRepository.save(ride);
 
@@ -113,14 +113,14 @@ public class RideService {
         return mapToResponse(ride);
     }
 
-    public List<RideResponse> getRidesByRiderId(String rideId) {
-        return rideRepository.findByIdOrderByCreatedAtDesc(rideId).stream()
+    public List<RideResponse> getRidesByRiderId(String riderId) {
+        return rideRepository.findByRiderIdOrderByCreatedAtDesc(riderId).stream()
                 .map(this::mapToResponse).collect(Collectors.toList());
     }
 
     // Helper method to convert Ride entity to RideResponse DTO
     private RideResponse mapToResponse(Ride ride) {
-        return new RideResponse(
+        return withDetails(ride, new RideResponse(
                 ride.getId(),
                 ride.getRiderId(),
                 ride.getPickupLatitude(),
@@ -131,7 +131,16 @@ public class RideService {
                 ride.getDropLongitude(),
                 ride.getStatus(),
                 ride.getEstimatedFare()
-        );
+        ));
+    }
+
+    private RideResponse withDetails(Ride ride, RideResponse r) {
+        r.setDriverId(ride.getDriverId());
+        r.setActualFare(ride.getActualFare());
+        r.setCreatedAt(ride.getCreatedAt());
+        r.setStartedAt(ride.getStartedAt());
+        r.setCompletedAt(ride.getCompletedAt());
+        return r;
     }
 
     // Dummy fare calculation method (implement your logic here)

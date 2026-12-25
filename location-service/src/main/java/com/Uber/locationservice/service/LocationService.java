@@ -61,9 +61,9 @@ public class LocationService {
         return results.getContent().stream()
                 .map(r -> new NearByDriverResonponse(
                         r.getContent().getName(),
-                        r.getDistance().getValue(),
-                        r.getContent().getPoint().getX(),
-                        r.getContent().getPoint().getY()
+                        r.getContent().getPoint().getY(),   // latitude
+                        r.getContent().getPoint().getX(),   // longitude
+                        r.getDistance().getValue()
                 ))
                 .collect(Collectors.toList());
 

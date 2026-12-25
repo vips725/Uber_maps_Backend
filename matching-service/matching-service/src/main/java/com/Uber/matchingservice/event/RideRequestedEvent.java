@@ -5,21 +5,16 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data
-@AllArgsConstructor
 @NoArgsConstructor
-
+@AllArgsConstructor
 public class RideRequestedEvent {
 
     private String rideId;
     private String riderId;
-
-    private double pickupAddress;
-    private double pickupLongitude;
     private double pickupLatitude;
-
-
+    private double pickupLongitude;
+    private String pickupAddress;
     private String dropAddress;
-    private String dropLongitude;
-    private String dropLatitude;
-
+    private double dropLatitude;
+    private double dropLongitude;
 }

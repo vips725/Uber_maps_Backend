@@ -1,13 +1,23 @@
+server:
+  port: ${PORT:8002}
+
 spring:
   application:
     name: location-service
+  data:
+    redis:
+      # Render Key Value: set SPRING_DATA_REDIS_URL from the blueprint.
+      # Local/compose: REDIS_HOST / REDIS_PORT / REDIS_PASSWORD / REDIS_SSL.
+      url: ${SPRING_DATA_REDIS_URL:}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
 
-  redis:
-    host: localhost
-    port: 6379
-
-server:
-  port: 8002
+app:
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,https://*.vercel.app}
 
 management:
   endpoints:

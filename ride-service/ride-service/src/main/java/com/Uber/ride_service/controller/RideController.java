@@ -25,7 +25,7 @@ public class RideController {
         log.info("Ride request received from rider:{}",rideRequest.getRiderId());
         return ResponseEntity.status(HttpStatus.CREATED).body(rideService.requestRide(rideRequest));
     }
-    @GetMapping("/rider/{riderId}")
+    @GetMapping("/{rideId}")
     public ResponseEntity<RideResponse> getRideById(
             @PathVariable String rideId){
         return ResponseEntity.ok(rideService.getRideById(rideId));
