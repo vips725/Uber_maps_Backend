@@ -57,8 +57,16 @@ public class RideService {
                 savedRide.getDropLongitude()
         );
 
-        kafkaTemplate.send(RIDE_REQUESTED_TOPIC, savedRide.getId(), event);
-        log.info("Ride Requested event published to Kafka for ride: {}", savedRide.getId());
+        try {
+            kafkaTemplate.send(RIDE_REQUESTED_TOPIC, savedRide.getId(), event)
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) log.warn("Kafka publish failed for ride {}: {}", savedRide.getId(), ex.getMessage());
+                    });
+            log.info("Ride Requested event published to Kafka for ride: {}", savedRide.getId());
+        } catch (Exception e) {
+            // Ride is saved; matching can still proceed once Kafka is configured.
+            log.warn("Kafka unavailable, ride {} saved without event: {}", savedRide.getId(), e.getMessage());
+        }
 
         // Step 4: Update status to MATCHING and save again
         savedRide.setStatus(RideStatus.MATCHING);
