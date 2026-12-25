@@ -1,6 +1,6 @@
 # Render Blueprint — Uber_maps_Backend
 # Dashboard: New > Blueprint > pick this repo. Fill the sync:false
-# Kafka values (Upstash) when prompted. See DEPLOY.md.
+# Kafka/DB/Redis values when prompted. See DEPLOY.md.
 services:
   - type: web
     name: uber-location-service
@@ -12,10 +12,7 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: SPRING_DATA_REDIS_URL
-        fromService:
-          name: uber-redis
-          type: keyvalue
-          property: connectionString
+        sync: false  # Upstash Redis rediss:// URL (Render free Key Value quota already used)
       - key: CORS_ALLOWED_ORIGINS
         value: https://*.vercel.app,http://localhost:*
 
@@ -29,9 +26,7 @@ services:
     healthCheckPath: /actuator/health
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: uber-db
-          property: connectionString
+        sync: false  # Neon Postgres postgresql:// URL (Render free DB quota already used)
       - key: CORS_ALLOWED_ORIGINS
         value: https://*.vercel.app,http://localhost:*
       - key: KAFKA_BOOTSTRAP_SERVERS
@@ -72,16 +67,4 @@ services:
       - key: KAFKA_SASL_MECHANISM
         value: SCRAM-SHA-256
 
-  - type: keyvalue
-    name: uber-redis
-    plan: free
-    region: singapore
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: []
 
-databases:
-  - name: uber-db
-    databaseName: uberapp
-    user: uber
-    plan: free
-    region: singapore
