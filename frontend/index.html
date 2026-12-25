@@ -1,101 +1,178 @@
 <!DOCTYPE html>
+<!-- responsive-live-v2 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Uber Maps — Ride Hailing Demo</title>
 <meta name="description" content="Spring Boot microservices ride-hailing demo: Redis geo location, Kafka matching, live map UI.">
+<link rel="preconnect" href="https://unpkg.com">
+<link rel="preconnect" href="https://basemaps.cartocdn.com">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root{
     --black:#000; --ink:#111; --muted:#6b6b6b; --faint:#9c9c9c;
-    --line:#e8e8e8; --field:#f3f3f3; --field-focus:#fff;
+    --line:#e8e8e8; --field:#f3f3f3;
     --green:#06c167; --amber:#b7791f; --red:#e11900;
     --shadow:0 12px 40px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
-    --radius:16px;
+    --vvh:100dvh; --sheet-peek:56dvh;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   html,body{height:100%}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
-    color:var(--ink);height:100dvh;overflow:hidden;background:#e9e9e9}
-  button{font-family:inherit;cursor:pointer;border:0;background:none}
+    color:var(--ink);height:100dvh;overflow:hidden;background:#e9e9e9;overscroll-behavior:none}
+  button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
   input{font-family:inherit}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--black);outline-offset:2px}
+
+  /* ---------- boot skeleton ---------- */
+  #boot{position:fixed;inset:0;z-index:2000;background:#fff;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:18px;transition:opacity .4s ease;padding:24px;text-align:center}
+  #boot.done{opacity:0;pointer-events:none}
+  #boot .logo{font-size:40px;font-weight:700;letter-spacing:-.02em}
+  #boot .logo span{font-weight:300;color:var(--muted)}
+  .spinner{width:34px;height:34px;border-radius:50%;border:3.5px solid #e5e5e5;border-top-color:#000;
+    animation:spin .8s linear infinite;flex:none}
+  .spinner.sm{width:18px;height:18px;border-width:2.5px;border-color:rgba(255,255,255,.35);border-top-color:#fff}
+  .spinner.dark{border-color:#e5e5e5;border-top-color:#000}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #bootMsg{font-size:14px;color:var(--muted);font-weight:500}
+  #btnRetryBoot{display:none;background:#000;color:#fff;font-weight:600;font-size:15px;
+    padding:14px 28px;border-radius:12px;min-height:48px}
 
   /* ---------- map ---------- */
   #map{position:fixed;inset:0;z-index:0;background:#e9e9e9}
-  .leaflet-container{font-family:inherit}
-  .leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px rgba(0,0,0,.18)!important;border-radius:10px!important;overflow:hidden;margin-top:76px!important;margin-right:16px!important}
-  .leaflet-control-zoom a{width:38px!important;height:38px!important;line-height:38px!important;color:var(--ink)!important;border:0!important}
+  .leaflet-container{font-family:inherit;touch-action:none}
+  .leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px rgba(0,0,0,.18)!important;border-radius:12px!important;
+    overflow:hidden;margin-top:calc(68px + env(safe-area-inset-top))!important;margin-right:14px!important}
+  .leaflet-control-zoom a{width:44px!important;height:44px!important;line-height:44px!important;
+    color:var(--ink)!important;border:0!important;font-size:20px!important}
   .leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.7)!important;color:#888!important}
-  .map-chip{position:fixed;z-index:500;top:76px;left:50%;transform:translateX(-50%);
-    background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-radius:999px;
-    padding:8px 16px;font-size:12.5px;font-weight:500;color:var(--muted);
-    box-shadow:0 2px 12px rgba(0,0,0,.14);white-space:nowrap;animation:fadeDown .5s ease both}
+  .map-chip{position:fixed;z-index:500;top:calc(66px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border-radius:999px;
+    padding:9px 16px;font-size:12.5px;font-weight:500;color:var(--muted);max-width:94vw;
+    box-shadow:0 2px 12px rgba(0,0,0,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    animation:fadeDown .5s ease both;pointer-events:none}
   .map-chip b{color:var(--black);font-weight:700}
   @keyframes fadeDown{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 
-  /* map pins (Uber style) */
-  .pin-pickup{width:22px;height:22px;border-radius:50%;background:var(--black);
-    display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.35);border:2.5px solid #fff}
+  .pin-pickup{width:24px;height:24px;border-radius:50%;background:var(--black);
+    display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.35);border:3px solid #fff}
   .pin-pickup::after{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
-  .pin-drop{width:20px;height:20px;background:var(--black);border:2.5px solid #fff;
+  .pin-drop{width:22px;height:22px;background:var(--black);border:3px solid #fff;
     box-shadow:0 2px 8px rgba(0,0,0,.35);display:grid;place-items:center}
   .pin-drop::after{content:"";width:6px;height:6px;background:#fff}
-  .pin-driver{width:36px;height:36px;border-radius:50%;background:#fff;display:grid;place-items:center;
-    box-shadow:0 3px 12px rgba(0,0,0,.3);border:1px solid #eee}
-  .pin-driver svg{width:22px;height:22px}
+  .pin-driver{width:38px;height:38px;border-radius:50%;background:#fff;display:grid;place-items:center;
+    box-shadow:0 3px 12px rgba(0,0,0,.3);border:1px solid #eee;transition:transform .3s ease}
+  .pin-driver svg{width:24px;height:24px}
+  .pin-me{width:20px;height:20px;border-radius:50%;background:#276ef1;border:3px solid #fff;
+    box-shadow:0 0 0 6px rgba(39,110,241,.25),0 2px 8px rgba(0,0,0,.3)}
+
+  /* floating locate button */
+  #btnLocate{position:fixed;z-index:520;right:14px;width:50px;height:50px;border-radius:50%;
+    background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.25);display:grid;place-items:center;
+    transition:transform .15s ease;bottom:calc(var(--sheet-peek) + 14px)}
+  #btnLocate:active{transform:scale(.93)}
+  #btnLocate svg{width:23px;height:23px;stroke:#111}
+  #btnLocate.busy svg{display:none}
+  @media(min-width:701px){#btnLocate{bottom:26px;right:20px}}
 
   /* ---------- top bar ---------- */
-  header{position:fixed;z-index:600;top:0;left:0;right:0;height:60px;background:var(--black);
-    display:flex;align-items:center;gap:14px;padding:0 20px;color:#fff}
-  .wordmark{font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1}
+  header{position:fixed;z-index:600;top:0;left:0;right:0;background:var(--black);
+    display:flex;align-items:center;gap:12px;color:#fff;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));
+    height:calc(58px + env(safe-area-inset-top))}
+  .wordmark{font-size:23px;font-weight:600;letter-spacing:-.01em;line-height:1;white-space:nowrap}
   .wordmark span{font-weight:300;color:#c9c9c9}
-  .top-sub{font-size:12px;color:#a6a6a6;font-weight:500}
-  .top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .top-sub{font-size:12px;color:#a6a6a6;font-weight:500;white-space:nowrap}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
   .pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;
-    padding:7px 13px;border-radius:999px;background:#1f1f1f;color:#eee;white-space:nowrap}
+    padding:8px 13px;border-radius:999px;background:#1f1f1f;color:#eee;white-space:nowrap}
   .dot{width:8px;height:8px;border-radius:50%;background:#f5c518;flex:none}
   .dot.live{background:var(--green)} .dot.demo{background:#f5c518}
-  .icon-btn{width:38px;height:38px;border-radius:50%;background:#1f1f1f;display:grid;place-items:center;transition:background .15s}
+  .dot.connecting{background:#f5c518;animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .icon-btn{width:44px;height:44px;border-radius:50%;background:#1f1f1f;display:grid;place-items:center;
+    transition:background .15s;flex:none}
   .icon-btn:hover{background:#333}
-  .icon-btn svg{width:18px;height:18px;stroke:#fff}
+  .icon-btn svg{width:19px;height:19px;stroke:#fff}
 
   /* ---------- booking sheet / card ---------- */
   #sheet{position:fixed;z-index:550;background:#fff;box-shadow:var(--shadow);
-    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;animation:sheetIn .45s cubic-bezier(.32,.72,.24,1) both}
-  #sheet::-webkit-scrollbar{display:none}
-  @keyframes sheetIn{from{transform:translateY(36px);opacity:0}to{transform:translateY(0);opacity:1}}
-  @media(min-width:861px){
-    #sheet{top:80px;left:20px;width:404px;max-height:calc(100dvh - 100px);border-radius:20px}
-    .handle{display:none}
+    display:flex;flex-direction:column;overflow:hidden;animation:sheetIn .45s cubic-bezier(.32,.72,.24,1) both}
+  @keyframes sheetIn{from{transform:translateY(36px);opacity:0}to{transform:none;opacity:1}}
+  .sheet-scroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;flex:1;min-height:0}
+  .sheet-scroll::-webkit-scrollbar{display:none}
+  @media(min-width:701px){
+    #sheet{top:calc(74px + env(safe-area-inset-top));left:18px;width:min(404px,calc(100vw - 36px));
+      max-height:calc(100dvh - 98px - env(safe-area-inset-top));border-radius:20px}
+    .handle-wrap{display:none}
   }
-  @media(max-width:860px){
-    #sheet{left:0;right:0;bottom:0;max-height:64dvh;border-radius:24px 24px 0 0;
-      padding-bottom:env(safe-area-inset-bottom)}
+  @media(max-width:700px){
+    #sheet{left:0;right:0;bottom:0;max-height:var(--sheet-peek);
+      border-radius:24px 24px 0 0;transition:max-height .35s cubic-bezier(.32,.72,.24,1)}
+    #sheet.expanded{max-height:min(84dvh,calc(var(--vvh) - 64px))}
     .top-sub,.pill.hide-sm{display:none}
-    .map-chip{top:70px;font-size:11.5px}
+    .map-chip{font-size:11.5px;top:calc(64px + env(safe-area-inset-top))}
+    .leaflet-control-zoom{display:none}
   }
-  .handle{width:44px;height:5px;border-radius:99px;background:#ddd;margin:10px auto 2px}
-  .sheet-pad{padding:20px 22px 26px}
-  h1.where{font-size:27px;font-weight:700;letter-spacing:-.02em;margin-bottom:16px}
+  .handle-wrap{flex:none;padding:8px 0 2px;cursor:grab;touch-action:none;min-height:28px;
+    display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff}
+  .handle{width:46px;height:5px;border-radius:99px;background:#d9d9d9}
+  .handle-hint{font-size:10.5px;color:var(--faint);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  .sheet-pad{padding:14px 20px calc(24px + env(safe-area-inset-bottom))}
+  @media(min-width:701px){.sheet-pad{padding:20px 22px 26px}}
+  h1.where{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:14px}
 
-  /* pickup / drop connector (Uber style) */
+  /* pickup / drop connector + search */
   .route-box{position:relative;display:flex;flex-direction:column;gap:10px}
-  .route-box::before{content:"";position:absolute;left:19px;top:34px;bottom:34px;width:2px;
+  .route-box::before{content:"";position:absolute;left:19px;top:36px;bottom:36px;width:2px;
     background:repeating-linear-gradient(180deg,#111 0 4px,transparent 4px 8px);opacity:.55}
-  .route-field{position:relative;display:flex;align-items:center;gap:12px;background:var(--field);
-    border-radius:12px;padding:0 14px 0 12px;border:2px solid transparent;transition:.15s}
-  .route-field:focus-within{background:var(--field-focus);border-color:var(--black)}
+  .field-wrap{position:relative}
+  .route-field{position:relative;display:flex;align-items:center;gap:10px;background:var(--field);
+    border-radius:12px;padding:0 6px 0 12px;border:2px solid transparent;transition:.15s}
+  .route-field:focus-within{background:#fff;border-color:var(--black)}
   .route-field .mark{flex:none;width:16px;display:grid;place-items:center;position:relative;z-index:1}
   .mark .c{width:11px;height:11px;border-radius:50%;background:var(--black);box-shadow:0 0 0 3px var(--field)}
   .mark .s{width:10px;height:10px;background:var(--black);box-shadow:0 0 0 3px var(--field)}
   .route-field:focus-within .mark .c,.route-field:focus-within .mark .s{box-shadow:0 0 0 3px #fff}
-  .route-field input{flex:1;min-width:0;background:none;border:0;outline:0;height:52px;
-    font-size:15.5px;font-weight:500;color:var(--ink)}
+  .route-field input{flex:1;min-width:0;background:none;border:0;outline:0;height:54px;
+    font-size:16px;font-weight:500;color:var(--ink)}
   .route-field input::placeholder{color:var(--faint)}
+  .clear-btn{flex:none;width:44px;height:44px;border-radius:50%;display:none;place-items:center;color:var(--muted)}
+  .clear-btn.show{display:grid}
+  .clear-btn svg{width:16px;height:16px;stroke:currentColor}
+  .suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:80;background:#fff;
+    border-radius:14px;box-shadow:0 16px 44px rgba(0,0,0,.22);overflow:hidden;display:none;
+    max-height:308px;overflow-y:auto;border:1px solid var(--line)}
+  .suggest.open{display:block;animation:rowIn .18s ease both}
+  .suggest button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    padding:12px 14px;min-height:54px;border-bottom:1px solid var(--line);transition:background .12s}
+  .suggest button:last-child{border-bottom:0}
+  .suggest button:hover,.suggest button:active{background:#f5f5f5}
+  .suggest .s-pin{flex:none;width:34px;height:34px;border-radius:50%;background:var(--field);
+    display:grid;place-items:center}
+  .suggest .s-pin svg{width:16px;height:16px;stroke:#111}
+  .suggest .s-name{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .suggest .s-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .suggest .s-meta{flex:1;min-width:0}
+  .suggest .s-state{display:flex;align-items:center;gap:10px;padding:16px;font-size:13.5px;color:var(--muted);font-weight:500}
+  #btnSwap{position:absolute;right:14px;top:50%;transform:translateY(-50%);z-index:5;
+    width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.2);
+    display:grid;place-items:center;transition:transform .25s ease}
+  #btnSwap:active{transform:translateY(-50%) rotate(180deg) scale(.94)}
+  #btnSwap svg{width:18px;height:18px;stroke:#111}
 
-  .seg{display:flex;gap:6px;margin-top:14px;background:var(--field);border-radius:999px;padding:4px}
-  .seg button{flex:1;padding:8px 4px;font-size:13px;font-weight:600;color:var(--muted);
+  .chips{display:flex;gap:8px;margin-top:14px;overflow-x:auto;scrollbar-width:none;
+    padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chips button{flex:none;min-height:44px;padding:10px 16px;border-radius:999px;background:#fff;
+    border:1.5px solid #ddd;font-size:13px;font-weight:600;transition:.15s}
+  .chips button:active{background:#000;color:#fff;border-color:#000;transform:scale(.97)}
+
+  .seg{display:flex;gap:6px;margin-top:12px;background:var(--field);border-radius:999px;padding:4px}
+  .seg button{flex:1;min-height:44px;padding:10px 4px;font-size:13px;font-weight:600;color:var(--muted);
     border-radius:999px;transition:.18s;display:flex;align-items:center;justify-content:center;gap:6px}
   .seg button .sd{width:8px;height:8px;flex:none}
   .seg button .sd.c{border-radius:50%;background:#bbb}
@@ -105,119 +182,171 @@
   .hint{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:12px}
   .hint b{color:var(--ink)}
 
-  .section-label{font-size:13px;font-weight:700;letter-spacing:.02em;margin:24px 0 10px;
-    display:flex;justify-content:space-between;align-items:baseline}
-  .section-label span{font-size:12px;font-weight:500;color:var(--faint)}
+  .section-label{font-size:13px;font-weight:700;letter-spacing:.02em;margin:22px 0 10px;
+    display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .section-label span{font-size:12px;font-weight:500;color:var(--faint);text-align:right}
 
-  /* ride options */
-  .option{display:flex;align-items:center;gap:14px;width:100%;text-align:left;
-    padding:13px 14px;border:2px solid transparent;border-radius:14px;transition:.15s;background:#fff}
+  .option{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:74px;
+    padding:12px 14px;border:2px solid transparent;border-radius:14px;transition:.15s;background:#fff}
   .option:hover{background:#f7f7f7}
+  .option:active{transform:scale(.99)}
   .option.selected{border-color:var(--black);background:#f7f7f7}
-  .option .car{width:64px;flex:none;display:grid;place-items:center}
-  .option .car svg{width:62px;height:auto}
+  .option .car{width:60px;flex:none;display:grid;place-items:center}
+  .option .car svg{width:58px;height:auto}
   .option .meta{flex:1;min-width:0}
   .option .name{font-size:16px;font-weight:700;display:flex;align-items:center;gap:7px}
   .option .cap{font-size:11.5px;font-weight:600;color:var(--muted);display:inline-flex;align-items:center;gap:3px}
   .option .desc{font-size:12.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .option .price{text-align:right;flex:none}
   .option .fare-v{font-size:16px;font-weight:700}
-  .option .eta{font-size:12px;color:var(--muted);margin-top:2px}
+  .option .eta{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap}
 
   .btn-primary{width:100%;background:var(--black);color:#fff;font-size:16.5px;font-weight:600;
-    padding:16px;border-radius:12px;margin-top:18px;transition:.15s}
+    padding:16px;min-height:56px;border-radius:12px;margin-top:16px;transition:.15s;
+    display:flex;align-items:center;justify-content:center;gap:10px}
   .btn-primary:hover{background:#262626}
   .btn-primary:active{transform:scale(.985)}
-  .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+  .btn-primary:disabled{opacity:.55;cursor:wait}
   .btn-ghost{background:var(--field);color:var(--ink);font-size:13.5px;font-weight:600;
-    padding:12px 10px;border-radius:10px;transition:.15s;width:100%}
+    padding:12px 10px;min-height:48px;border-radius:10px;transition:.15s;width:100%;
+    display:flex;align-items:center;justify-content:center;gap:8px}
   .btn-ghost:hover{background:#e9e9e9}
   .btn-ghost:active{transform:scale(.98)}
-  .btn-ghost:disabled{opacity:.4;cursor:not-allowed}
+  .btn-ghost:disabled{opacity:.45;cursor:not-allowed}
+  .btn-ghost.dark{background:#111;color:#fff}
   .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
   .btn-row.three{grid-template-columns:1fr 1fr 1fr}
+  @media(max-width:380px){.btn-row.three{grid-template-columns:1fr}.option .car{width:48px}.option .car svg{width:46px}}
 
   .mini-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
   .mini label{font-size:11.5px;font-weight:600;color:var(--muted);display:block;margin-bottom:5px}
   .mini input{width:100%;background:var(--field);border:2px solid transparent;border-radius:10px;
-    padding:11px 12px;font-size:14px;font-weight:500;outline:0;transition:.15s;color:var(--ink)}
+    padding:12px;min-height:48px;font-size:16px;font-weight:500;outline:0;transition:.15s;color:var(--ink)}
   .mini input:focus{background:#fff;border-color:var(--black)}
 
-  /* drivers */
   .driver{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);
-    animation:rowIn .35s ease both}
+    animation:rowIn .35s ease both;min-height:64px;width:100%;text-align:left}
   .driver:last-child{border-bottom:0}
   @keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   .avatar{width:42px;height:42px;border-radius:50%;background:var(--field);display:grid;place-items:center;flex:none}
   .avatar svg{width:26px;height:26px}
   .driver .d-meta{flex:1;min-width:0}
-  .driver b{font-size:14.5px;font-weight:600;display:block}
+  .driver b{font-size:14.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .driver span{font-size:12px;color:var(--muted)}
-  .badge{font-size:12px;font-weight:700;background:var(--field);border-radius:999px;padding:5px 11px;flex:none}
+  .badge{font-size:12px;font-weight:700;background:var(--field);border-radius:999px;padding:6px 11px;flex:none}
+  .skel{height:64px;border-radius:12px;margin:8px 0;
+    background:linear-gradient(100deg,#f0f0f0 40%,#e2e2e2 50%,#f0f0f0 60%);background-size:200% 100%;
+    animation:shimmer 1.2s linear infinite}
+  @keyframes shimmer{to{background-position:-200% 0}}
 
-  /* ride status */
   #rideBox{margin-top:18px;background:#f7f7f7;border-radius:16px;padding:18px;animation:rowIn .35s ease both}
   .ride-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
-  .ride-status{font-size:21px;font-weight:700;letter-spacing:-.01em;text-transform:capitalize}
-  .ride-id{font-size:12px;color:var(--muted);margin-top:3px}
-  .fare-big{font-size:27px;font-weight:800;letter-spacing:-.02em}
+  .ride-status{font-size:21px;font-weight:700;letter-spacing:-.01em;text-transform:capitalize;
+    display:flex;align-items:center;gap:10px}
+  .ride-id{font-size:12px;color:var(--muted);margin-top:3px;word-break:break-all}
+  .fare-big{font-size:27px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
   .kv{display:flex;justify-content:space-between;gap:14px;font-size:13.5px;padding:9px 0;border-bottom:1px solid var(--line)}
   .kv:last-of-type{border-bottom:0}
   .kv span{color:var(--muted);flex:none}
   .kv b{font-weight:600;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-  details{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
-  details summary{cursor:pointer;font-size:14px;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px}
+  details{margin-top:22px;border-top:1px solid var(--line);padding-top:8px}
+  details summary{cursor:pointer;font-size:14px;font-weight:600;list-style:none;
+    display:flex;align-items:center;gap:8px;min-height:44px}
   details summary::-webkit-details-marker{display:none}
   details summary svg{width:16px;height:16px;stroke:var(--ink)}
   details .mini{margin-top:12px}
   code{background:var(--field);padding:1px 5px;border-radius:5px;font-size:11.5px}
 
   #log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.7;
-    color:var(--muted);max-height:132px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;
+    color:var(--muted);max-height:140px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;
     background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   #log .ok{color:#067647} #log .err{color:var(--red)} #log .warn{color:var(--amber)}
 
-  #toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,90px);z-index:1000;
-    background:var(--black);color:#fff;padding:14px 22px;border-radius:999px;font-size:14px;font-weight:600;
-    transition:transform .35s cubic-bezier(.32,.72,.24,1);box-shadow:0 14px 40px rgba(0,0,0,.35);
-    max-width:92vw;text-align:center}
+  #toast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;
+    transform:translate(-50%,110px);z-index:1000;background:var(--black);color:#fff;
+    padding:14px 22px;border-radius:999px;font-size:14px;font-weight:600;min-height:48px;
+    display:flex;align-items:center;transition:transform .35s cubic-bezier(.32,.72,.24,1);
+    box-shadow:0 14px 40px rgba(0,0,0,.35);max-width:92vw;text-align:center;pointer-events:none}
   #toast.show{transform:translate(-50%,0)}
-  @media(max-width:860px){#toast{bottom:auto;top:118px}}
+  @media(max-width:700px){#toast{bottom:auto;top:calc(116px + env(safe-area-inset-top));
+    transform:translate(-50%,-90px)}#toast.show{transform:translate(-50%,0)}}
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  }
 </style>
 </head>
-<body>
+<body data-build="responsive-live-v2">
 
-<div id="map"></div>
-<div class="map-chip">Tap map to set <b id="chipMode">pickup</b> · drag pins to adjust</div>
+<div id="boot" role="status" aria-live="polite">
+  <div class="logo">Uber<span> Maps</span></div>
+  <div class="spinner" id="bootSpinner"></div>
+  <div id="bootMsg">Loading map…</div>
+  <button id="btnRetryBoot">Retry</button>
+</div>
+
+<div id="map" aria-label="Map of Chennai"></div>
+<div class="map-chip">Tap map to set <b id="chipMode">pickup</b> · drag pins · search places</div>
+<button id="btnLocate" aria-label="Use my location" title="Use my location">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round">
+    <circle cx="12" cy="12" r="3.2" fill="#111" stroke="none"/>
+    <circle cx="12" cy="12" r="7.5"/>
+    <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+  </svg>
+</button>
 
 <header>
   <div class="wordmark">Uber<span> Maps</span></div>
   <div class="top-sub">Ride · Chennai</div>
   <div class="top-right">
-    <span class="pill hide-sm" id="driverCount">0 drivers nearby</span>
-    <span class="pill"><span class="dot" id="modeDot"></span><span id="modeText">Connecting…</span></span>
+    <span class="pill hide-sm" id="driverCount">Finding drivers…</span>
+    <span class="pill"><span class="dot connecting" id="modeDot"></span><span id="modeText">Connecting…</span></span>
     <button class="icon-btn" id="btnSettingsTop" aria-label="API settings">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
     </button>
   </div>
 </header>
 
-<section id="sheet">
-  <div class="handle"></div>
+<section id="sheet" aria-label="Book a ride">
+  <div class="handle-wrap" id="sheetHandle" role="button" aria-label="Expand or collapse panel" tabindex="0">
+    <div class="handle"></div>
+    <div class="handle-hint" id="handleHint">Drag up for more</div>
+  </div>
+  <div class="sheet-scroll" id="sheetScroll">
   <div class="sheet-pad">
     <h1 class="where">Where to?</h1>
 
     <div class="route-box">
-      <div class="route-field">
-        <span class="mark"><span class="c"></span></span>
-        <input id="pickupAddr" value="Marina Beach, Chennai" placeholder="Pickup location" autocomplete="off">
+      <div class="field-wrap">
+        <div class="route-field">
+          <span class="mark"><span class="c"></span></span>
+          <input id="pickupAddr" value="Marina Beach, Chennai" placeholder="Pickup — search a place"
+                 autocomplete="off" enterkeyhint="search" aria-label="Pickup location">
+          <button class="clear-btn show" id="pickupClear" aria-label="Clear pickup">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+          </button>
+        </div>
+        <div class="suggest" id="pickupSug" role="listbox" aria-label="Pickup suggestions"></div>
       </div>
-      <div class="route-field">
-        <span class="mark"><span class="s"></span></span>
-        <input id="dropAddr" value="Chennai Central Station" placeholder="Where to?" autocomplete="off">
+      <div class="field-wrap">
+        <div class="route-field">
+          <span class="mark"><span class="s"></span></span>
+          <input id="dropAddr" value="Chennai Central Station" placeholder="Where to? Search a place"
+                 autocomplete="off" enterkeyhint="search" aria-label="Drop location">
+          <button class="clear-btn show" id="dropClear" aria-label="Clear drop">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+          </button>
+        </div>
+        <div class="suggest" id="dropSug" role="listbox" aria-label="Drop suggestions"></div>
       </div>
+      <button id="btnSwap" aria-label="Swap pickup and drop" title="Swap">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 4v13M7 4L3.5 7.5M7 4l3.5 3.5M17 20V7M17 20l3.5-3.5M17 20l-3.5-3.5"/>
+        </svg>
+      </button>
     </div>
+
+    <div class="chips" id="quickChips" aria-label="Popular places"></div>
 
     <div class="seg" id="modeSeg" role="tablist" aria-label="Tap map to set">
       <button data-mode="pickup" class="active"><span class="sd c"></span>Pickup</button>
@@ -226,40 +355,40 @@
     </div>
     <p class="hint" id="coordsHint"></p>
 
-    <div class="section-label">Choose a ride <span id="tripMeta"></span></div>
+    <div class="section-label">Choose a ride <span id="tripMeta">Calculating route…</span></div>
     <div id="options">
-      <button class="option selected" data-option="UberGo" data-mult="1" data-eta="3">
+      <button class="option selected" data-option="UberGo" data-mult="1">
         <span class="car"><svg viewBox="0 0 96 44" fill="none"><path d="M10 32 L16 18 Q17 14 22 13 L34 11 Q44 4 56 5 Q68 6 76 13 L86 16 Q90 17 90 22 L90 32 L82 32 A8 8 0 0 0 66 32 L34 32 A8 8 0 0 0 18 32 Z" fill="#111"/><path d="M38 12 Q46 7 54 7 L54 12 Z M58 7 Q67 8 73 13 L58 13 Z" fill="#cfd8dc"/><circle cx="26" cy="32" r="6.5" fill="#111"/><circle cx="26" cy="32" r="2.8" fill="#e8e8e8"/><circle cx="74" cy="32" r="6.5" fill="#111"/><circle cx="74" cy="32" r="2.8" fill="#e8e8e8"/></svg></span>
         <span class="meta">
           <span class="name">UberGo <span class="cap"><svg width="11" height="11" viewBox="0 0 24 24" fill="#6b6b6b"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>4</span></span>
           <span class="desc">Affordable, everyday rides</span>
         </span>
-        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>3 min away</div></span>
+        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>Finding driver…</div></span>
       </button>
-      <button class="option" data-option="Premier" data-mult="1.6" data-eta="5">
+      <button class="option" data-option="Premier" data-mult="1.6">
         <span class="car"><svg viewBox="0 0 96 44" fill="none"><path d="M6 32 L12 20 Q14 15 20 14 L32 12 Q42 3 56 4 Q70 5 79 13 L88 16 Q92 17 92 23 L92 32 L83 32 A8 8 0 0 0 67 32 L33 32 A8 8 0 0 0 17 32 Z" fill="#3d3d3d"/><path d="M37 12 Q45 6 54 6 L54 12 Z M58 6 Q68 7 75 13 L58 13 Z" fill="#b0bec5"/><rect x="6" y="26" width="86" height="2" fill="#f5c518"/><circle cx="25" cy="32" r="6.5" fill="#222"/><circle cx="25" cy="32" r="2.8" fill="#e8e8e8"/><circle cx="75" cy="32" r="6.5" fill="#222"/><circle cx="75" cy="32" r="2.8" fill="#e8e8e8"/></svg></span>
         <span class="meta">
           <span class="name">Premier <span class="cap"><svg width="11" height="11" viewBox="0 0 24 24" fill="#6b6b6b"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>4</span></span>
           <span class="desc">Top-rated drivers, newer cars</span>
         </span>
-        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>5 min away</div></span>
+        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>Finding driver…</div></span>
       </button>
-      <button class="option" data-option="Auto" data-mult="0.6" data-eta="2">
+      <button class="option" data-option="Auto" data-mult="0.6">
         <span class="car"><svg viewBox="0 0 96 44" fill="none"><path d="M28 34 L30 16 Q31 8 42 7 L58 7 Q68 8 70 16 L74 26 Q75 30 72 34 L64 34 A7 7 0 0 0 50 34 L40 34 A7 7 0 0 0 26 34 Z" fill="#f2b705"/><path d="M34 16 Q35 11 43 10 L57 10 Q64 11 66 16 L67 22 L33 22 Z" fill="#263238"/><rect x="28" y="25" width="44" height="3" fill="#111"/><circle cx="33" cy="34" r="5.5" fill="#111"/><circle cx="33" cy="34" r="2.2" fill="#e8e8e8"/><circle cx="57" cy="34" r="5.5" fill="#111"/><circle cx="57" cy="34" r="2.2" fill="#e8e8e8"/></svg></span>
         <span class="meta">
           <span class="name">Auto <span class="cap"><svg width="11" height="11" viewBox="0 0 24 24" fill="#6b6b6b"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>3</span></span>
           <span class="desc">Quick auto rickshaw rides</span>
         </span>
-        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>2 min away</div></span>
+        <span class="price"><span class="fare-v" data-fare>₹—</span><div class="eta" data-eta-label>Finding driver…</div></span>
       </button>
     </div>
 
-    <button class="btn-primary" id="btnRequest">Request UberGo</button>
+    <button class="btn-primary" id="btnRequest"><span id="btnRequestLabel">Request UberGo</span></button>
 
     <div id="rideBox" style="display:none">
       <div class="ride-top">
-        <div>
-          <div class="ride-status" id="rideStatus">—</div>
+        <div style="min-width:0">
+          <div class="ride-status"><span id="rideStatus">—</span></div>
           <div class="ride-id" id="rideId"></div>
         </div>
         <div class="fare-big" id="rideFare">₹—</div>
@@ -273,23 +402,23 @@
       </div>
     </div>
 
-    <div class="section-label">Drivers near you <span>Redis Geo</span></div>
+    <div class="section-label">Drivers near you <span id="driversMeta">Live · Redis Geo</span></div>
+    <div id="drivers"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
     <div class="mini-row">
       <div class="mini"><label>Driver ID</label><input id="driverId" value="driver-1"></div>
-      <div class="mini"><label>Search radius (km)</label><input id="radius" type="number" value="5" min="1" max="50"></div>
+      <div class="mini"><label>Search radius (km)</label><input id="radius" type="number" value="5" min="1" max="50" inputmode="numeric"></div>
     </div>
     <div class="btn-row">
       <button class="btn-ghost" id="btnUpdateDriver">Update driver location</button>
       <button class="btn-ghost" id="btnSeed">Seed demo drivers</button>
     </div>
-    <button class="btn-ghost" id="btnNearby" style="margin-top:10px;background:#111;color:#fff">Find nearby drivers</button>
-    <div id="drivers"></div>
+    <button class="btn-ghost dark" id="btnNearby" style="margin-top:10px">Find nearby drivers</button>
 
     <div class="mini" style="margin-top:18px"><label>Rider ID</label><input id="riderId" value="rider-1"></div>
 
     <details id="settingsBox">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>API settings</summary>
-      <div class="mini"><label>Location service URL</label><input id="cfgLocation" placeholder="https://uber-location-service.onrender.com"></div>
+      <div class="mini"><label>Location service URL</label><input id="cfgLocation" placeholder="https://uber-location-service-95wl.onrender.com"></div>
       <div class="mini"><label>Ride service URL</label><input id="cfgRide" placeholder="https://uber-ride-service.onrender.com"></div>
       <div class="btn-row">
         <button class="btn-ghost" id="btnSaveCfg">Save &amp; reconnect</button>
@@ -301,25 +430,46 @@
     <div class="section-label">Activity</div>
     <div id="log"></div>
   </div>
+  </div>
 </section>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="config.js"></script>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script defer src="config.js"></script>
 <script>
 "use strict";
+/* responsive-live-v2 — deferred Leaflet/config run before DOMContentLoaded */
+document.addEventListener("DOMContentLoaded", () => {
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const CHENNAI = [13.0827, 80.2707];
+const PLACES = [
+  { name:"Marina Beach", lat:13.0500, lng:80.2824 },
+  { name:"Chennai Central", lat:13.0827, lng:80.2707 },
+  { name:"Chennai Airport", lat:13.0012, lng:80.1715 },
+  { name:"T. Nagar", lat:13.0418, lng:80.2341 },
+  { name:"Anna Nagar", lat:13.0850, lng:80.2101 },
+  { name:"Phoenix Mall, Velachery", lat:12.9915, lng:80.2170 }
+];
 const state = {
-  mode: "pickup",
-  pickup: { lat: 13.0500, lng: 80.2824 },   // Marina Beach
-  drop:   { lat: 13.0827, lng: 80.2707 },   // Chennai Central
-  driver: { lat: 13.0600, lng: 80.2750 },
-  ride: null, demo: false, forceDemo: false,
-  demoDrivers: [], demoRideSeq: 1,
-  option: "UberGo", optionMult: 1
+  mode:"pickup",
+  pickup:{ lat:13.0500, lng:80.2824 },
+  drop:{ lat:13.0827, lng:80.2707 },
+  driver:{ lat:13.0600, lng:80.2750 },
+  ride:null, demo:false, forceDemo:false, live:{ location:false, ride:false },
+  demoDrivers:[], demoRideSeq:1, option:"UberGo", optionMult:1,
+  roadKm:null, roadMin:null, drivers:[], pollTimer:null
 };
+
+if (!window.L) {
+  $("bootMsg").textContent = "Map library failed to load. Check your connection and retry.";
+  $("bootSpinner").style.display = "none";
+  $("btnRetryBoot").style.display = "block";
+  $("btnRetryBoot").onclick = () => location.reload();
+  return;
+}
 
 /* ---------- config ---------- */
 function apiBase(kind){
@@ -334,10 +484,10 @@ function apiBase(kind){
 $("cfgLocation").value = localStorage.getItem("cfgLocation") || "";
 $("cfgRide").value = localStorage.getItem("cfgRide") || "";
 
-/* ---------- log / toast ---------- */
+/* ---------- log / toast / busy ---------- */
 function log(msg, cls){
   const el = $("log");
-  el.innerHTML += `<span class="${cls||""}">${new Date().toLocaleTimeString()}  ${msg}</span>\n`;
+  el.innerHTML += `<span class="${cls||""}">${new Date().toLocaleTimeString()}  ${esc(msg)}</span>\n`;
   el.scrollTop = el.scrollHeight;
 }
 let toastTimer;
@@ -345,174 +495,533 @@ function toast(msg){
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3400);
 }
+function setBusy(btn, busy, label){
+  if (!btn) return;
+  if (busy) {
+    btn.dataset.label = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner sm${btn.classList.contains("btn-primary")||btn.classList.contains("dark")?"":" dark"}"></span>${esc(label || "Working…")}`;
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+  }
+}
 function setMode(demo, label){
   state.demo = demo;
   $("modeDot").className = "dot " + (demo ? "demo" : "live");
   $("modeText").textContent = label || (demo ? "Demo mode" : "Live");
 }
+function setConnecting(label){
+  $("modeDot").className = "dot connecting";
+  $("modeText").textContent = label || "Connecting…";
+}
+
+/* ---------- sheet expand / drag / keyboard ---------- */
+const sheet = $("sheet"), sheetScroll = $("sheetScroll");
+function setExpanded(on){
+  sheet.classList.toggle("expanded", on);
+  $("handleHint").textContent = on ? "Drag down to see map" : "Drag up for more";
+  setTimeout(() => map.invalidateSize(), 380);
+}
+let dragY = null, dragMoved = false;
+$("sheetHandle").addEventListener("pointerdown", e => {
+  dragY = e.clientY; dragMoved = false;
+  e.currentTarget.setPointerCapture(e.pointerId);
+});
+$("sheetHandle").addEventListener("pointermove", e => {
+  if (dragY === null) return;
+  const dy = e.clientY - dragY;
+  if (Math.abs(dy) > 8) dragMoved = true;
+  if (dy < -40) { setExpanded(true); dragY = e.clientY; }
+  if (dy > 40)  { setExpanded(false); dragY = e.clientY; }
+});
+$("sheetHandle").addEventListener("pointerup", () => {
+  if (!dragMoved) setExpanded(!sheet.classList.contains("expanded"));
+  dragY = null;
+});
+$("sheetHandle").addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(!sheet.classList.contains("expanded")); }
+});
+function syncViewport(){
+  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  document.documentElement.style.setProperty("--vvh", h + "px");
+  if (window.map) map.invalidateSize();
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncViewport);
+  window.visualViewport.addEventListener("scroll", syncViewport);
+}
+window.addEventListener("resize", syncViewport);
+window.addEventListener("orientationchange", () => setTimeout(syncViewport, 250));
 
 /* ---------- map ---------- */
-const map = L.map("map", { zoomControl: false }).setView(CHENNAI, 13);
-L.control.zoom({ position: "topright" }).addTo(map);
+const map = L.map("map", { zoomControl:false, tapTolerance:24 }).setView(CHENNAI, 13);
+window.map = map;
+L.control.zoom({ position:"topright" }).addTo(map);
 L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-  attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+  attribution:'&copy; OpenStreetMap &copy; CARTO', maxZoom:19
 }).addTo(map);
 
 const CAR_SVG = `<svg viewBox="0 0 96 44" fill="none"><path d="M10 32 L16 18 Q17 14 22 13 L34 11 Q44 4 56 5 Q68 6 76 13 L86 16 Q90 17 90 22 L90 32 L82 32 A8 8 0 0 0 66 32 L34 32 A8 8 0 0 0 18 32 Z" fill="#111"/><path d="M38 12 Q46 7 54 7 L54 12 Z M58 7 Q67 8 73 13 L58 13 Z" fill="#cfd8dc"/><circle cx="26" cy="32" r="6.5" fill="#111"/><circle cx="26" cy="32" r="2.8" fill="#e8e8e8"/><circle cx="74" cy="32" r="6.5" fill="#111"/><circle cx="74" cy="32" r="2.8" fill="#e8e8e8"/></svg>`;
 function pinIcon(kind){
-  if (kind === "driver")
-    return L.divIcon({ className: "", iconSize: [36,36], iconAnchor: [18,18],
-      html: `<div class="pin-driver">${CAR_SVG}</div>` });
-  const size = kind === "pickup" ? 22 : 20;
-  return L.divIcon({ className: "", iconSize: [size,size], iconAnchor: [size/2,size/2],
-    html: `<div class="pin-${kind}"></div>` });
+  if (kind === "driver") return L.divIcon({ className:"", iconSize:[38,38], iconAnchor:[19,19],
+    html:`<div class="pin-driver">${CAR_SVG}</div>` });
+  if (kind === "me") return L.divIcon({ className:"", iconSize:[20,20], iconAnchor:[10,10],
+    html:`<div class="pin-me"></div>` });
+  const size = kind === "pickup" ? 24 : 22;
+  return L.divIcon({ className:"", iconSize:[size,size], iconAnchor:[size/2,size/2],
+    html:`<div class="pin-${kind}"></div>` });
 }
 const markers = {
-  pickup: L.marker([state.pickup.lat, state.pickup.lng], { draggable:true, icon: pinIcon("pickup") }).addTo(map),
-  drop:   L.marker([state.drop.lat, state.drop.lng],     { draggable:true, icon: pinIcon("drop") }).addTo(map),
-  driver: L.marker([state.driver.lat, state.driver.lng], { draggable:true, icon: pinIcon("driver") }).addTo(map)
+  pickup:L.marker([state.pickup.lat,state.pickup.lng], { draggable:true, icon:pinIcon("pickup"), zIndexOffset:600 }).addTo(map),
+  drop:L.marker([state.drop.lat,state.drop.lng], { draggable:true, icon:pinIcon("drop"), zIndexOffset:600 }).addTo(map),
+  driver:L.marker([state.driver.lat,state.driver.lng], { draggable:true, icon:pinIcon("driver"), zIndexOffset:400 }).addTo(map)
 };
-let routeLine = null, driverLayer = L.layerGroup().addTo(map);
+let meMarker = null, routeLine = null;
+const driverMarkers = new Map(); // id -> {marker, anchor, target, current}
 
-function refreshCoords(){
-  const km = haversine(state.pickup, state.drop);
-  const base = fare(state.pickup, state.drop);
+/* ---------- geo helpers ---------- */
+function haversine(a,b){
+  const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180;
+  const h=Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fareFor = km => Math.round((50 + km*12) * 100) / 100;
+const tripKm = () => state.roadKm ?? haversine(state.pickup, state.drop);
+const nearestEtaMin = () => state.drivers.length
+  ? Math.max(1, Math.round(Math.min(...state.drivers.map(d => d.distanceInKm ?? 9)) * 3)) : null;
+
+function refreshTrip(){
+  const km = tripKm();
+  const mins = state.roadMin ?? Math.max(4, Math.round(km * 3.2));
+  const base = fareFor(km);
   $("coordsHint").innerHTML =
     `Pickup <b>${state.pickup.lat.toFixed(4)}, ${state.pickup.lng.toFixed(4)}</b> · ` +
     `Drop <b>${state.drop.lat.toFixed(4)}, ${state.drop.lng.toFixed(4)}</b>`;
-  $("tripMeta").textContent = `${km.toFixed(1)} km · ~${Math.max(4, Math.round(km * 3.2))} min trip`;
-  document.querySelectorAll("#options .option").forEach(o => {
+  $("tripMeta").textContent = `${km.toFixed(1)} km · ~${mins} min trip`;
+  const eta = nearestEtaMin();
+  document.querySelectorAll("#options .option").forEach((o,i) => {
     o.querySelector("[data-fare]").textContent =
       "₹" + Math.round(base * Number(o.dataset.mult)).toLocaleString("en-IN");
+    o.querySelector("[data-eta-label]").textContent =
+      eta === null ? "Finding driver…" : `${eta + i*2} min away`;
   });
+}
+function drawStraightRoute(){
   if (routeLine) routeLine.remove();
   routeLine = L.polyline([[state.pickup.lat,state.pickup.lng],[state.drop.lat,state.drop.lng]],
-    { color:"#000", weight:4, opacity:.85, lineCap:"round" }).addTo(map);
+    { color:"#000", weight:4, opacity:.85, lineCap:"round", dashArray:"1 7" }).addTo(map);
 }
+let routeTimer, routeAbort;
+function scheduleRoute(){
+  drawStraightRoute(); refreshTrip();
+  clearTimeout(routeTimer);
+  routeTimer = setTimeout(fetchRoadRoute, 450);
+}
+async function fetchRoadRoute(){
+  const { pickup:p, drop:d } = state;
+  routeAbort?.abort(); routeAbort = new AbortController();
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${p.lng},${p.lat};${d.lng},${d.lat}?overview=full&geometries=geojson`;
+    const res = await fetch(url, { signal:routeAbort.signal });
+    const data = await res.json();
+    const route = data.routes?.[0];
+    if (!route) throw new Error("no route");
+    state.roadKm = route.distance / 1000;
+    state.roadMin = Math.max(2, Math.round(route.duration / 60));
+    if (routeLine) routeLine.remove();
+    routeLine = L.polyline(route.geometry.coordinates.map(c => [c[1],c[0]]),
+      { color:"#000", weight:5, opacity:.9, lineCap:"round", lineJoin:"round" }).addTo(map);
+    refreshTrip();
+  } catch(e) {
+    if (e.name !== "AbortError") { state.roadKm = null; state.roadMin = null; refreshTrip(); }
+  }
+}
+function fitTrip(){
+  const mobile = window.innerWidth <= 700;
+  map.flyToBounds(L.latLngBounds([state.pickup,state.drop].map(p => [p.lat,p.lng])), {
+    paddingTopLeft:[30,90],
+    paddingBottomRight: mobile ? [30, Math.round(window.innerHeight * .5)] : [30,40],
+    maxZoom:15, duration:.7
+  });
+}
+function setPoint(kind, lat, lng, opts = {}){
+  state[kind] = { lat, lng };
+  markers[kind].setLatLng([lat,lng]);
+  if (kind !== "driver") { state.roadKm = null; state.roadMin = null; scheduleRoute(); }
+  if (opts.fly) map.flyTo([lat,lng], Math.max(map.getZoom(), 14), { duration:.7 });
+  if (opts.fit) fitTrip();
+}
+
+/* ---------- reverse geocode (pin -> label) ---------- */
+const revTimers = {};
+function reverseLabel(kind){
+  clearTimeout(revTimers[kind]);
+  revTimers[kind] = setTimeout(async () => {
+    const p = state[kind];
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&lat=${p.lat}&lon=${p.lng}`,
+        { headers:{ "Accept-Language":"en" } });
+      const data = await res.json();
+      const a = data.address || {};
+      const label = [data.name || a.road || a.suburb || a.neighbourhood,
+                     a.suburb || a.city_district || a.city].filter(Boolean).join(", ")
+                    || data.display_name?.split(",").slice(0,2).join(",");
+      if (label) {
+        $(kind === "pickup" ? "pickupAddr" : "dropAddr").value = label;
+        syncClear(kind);
+      }
+    } catch { /* keep typed label */ }
+  }, 600);
+}
+
+/* ---------- place search (Nominatim) ---------- */
+function syncClear(kind){
+  const input = $(kind === "pickup" ? "pickupAddr" : "dropAddr");
+  $(kind === "pickup" ? "pickupClear" : "dropClear").classList.toggle("show", !!input.value);
+}
+const PIN_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>`;
+function wireSearch(kind){
+  const input = $(kind === "pickup" ? "pickupAddr" : "dropAddr");
+  const box = $(kind === "pickup" ? "pickupSug" : "dropSug");
+  let timer, abort, results = [];
+  const close = () => box.classList.remove("open");
+  const showState = html => { box.innerHTML = `<div class="s-state">${html}</div>`; box.classList.add("open"); };
+
+  input.addEventListener("focus", () => {
+    setMode(kind); setExpanded(true);
+    setTimeout(() => input.scrollIntoView({ behavior:"smooth", block:"center" }), 120);
+    input.select();
+  });
+  input.addEventListener("blur", () => setTimeout(close, 220));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape") close();
+    if (e.key === "Enter") { e.preventDefault(); if (results[0]) pick(results[0]); }
+  });
+  input.addEventListener("input", () => {
+    syncClear(kind);
+    const q = input.value.trim();
+    clearTimeout(timer); abort?.abort();
+    if (q.length < 3) { results = []; close(); return; }
+    showState(`<span class="spinner dark" style="width:18px;height:18px;border-width:2.5px"></span>Searching places…`);
+    timer = setTimeout(async () => {
+      abort = new AbortController();
+      try {
+        const url = "https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=in" +
+          "&viewbox=80.05,13.30,80.50,12.80&bounded=0&q=" + encodeURIComponent(q);
+        const res = await fetch(url, { signal:abort.signal, headers:{ "Accept-Language":"en" } });
+        results = await res.json();
+        if (!results.length) { showState("No places found — try a landmark or area name."); return; }
+        box.innerHTML = "";
+        results.forEach(r => {
+          const parts = r.display_name.split(",");
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.setAttribute("role","option");
+          btn.innerHTML = `<span class="s-pin">${PIN_SVG}</span>
+            <span class="s-meta"><span class="s-name">${esc(parts[0])}</span>
+            <span class="s-sub" style="display:block">${esc(parts.slice(1,4).join(",").trim())}</span></span>`;
+          btn.addEventListener("mousedown", e => { e.preventDefault(); pick(r); });
+          box.appendChild(btn);
+        });
+        box.classList.add("open");
+      } catch(e) {
+        if (e.name !== "AbortError") showState("Search unavailable right now — tap the map instead.");
+      }
+    }, 380);
+  });
+  function pick(r){
+    const label = r.display_name.split(",").slice(0,2).join(",").trim();
+    input.value = label; syncClear(kind); close(); results = [];
+    setPoint(kind, Number(r.lat), Number(r.lon), { fit:true });
+    toast(`${kind === "pickup" ? "Pickup" : "Drop"} set: ${label.split(",")[0]}`);
+    log(`${kind} set via search: ${label}`, "ok");
+    input.blur();
+  }
+  $(kind === "pickup" ? "pickupClear" : "dropClear").addEventListener("click", () => {
+    input.value = ""; syncClear(kind); results = []; close(); input.focus();
+  });
+}
+wireSearch("pickup"); wireSearch("drop");
+syncClear("pickup"); syncClear("drop");
+
+/* quick place chips */
+PLACES.forEach(place => {
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.textContent = place.name;
+  btn.onclick = () => {
+    const kind = state.mode === "driver" ? "drop" : state.mode;
+    $(kind === "pickup" ? "pickupAddr" : "dropAddr").value = place.name + ", Chennai";
+    syncClear(kind);
+    setPoint(kind, place.lat, place.lng, { fit:true });
+    toast(`${kind === "pickup" ? "Pickup" : "Drop"}: ${place.name}`);
+  };
+  $("quickChips").appendChild(btn);
+});
+
+/* swap */
+$("btnSwap").onclick = () => {
+  [state.pickup, state.drop] = [state.drop, state.pickup];
+  markers.pickup.setLatLng([state.pickup.lat,state.pickup.lng]);
+  markers.drop.setLatLng([state.drop.lat,state.drop.lng]);
+  const a = $("pickupAddr").value;
+  $("pickupAddr").value = $("dropAddr").value; $("dropAddr").value = a;
+  syncClear("pickup"); syncClear("drop");
+  state.roadKm = null; state.roadMin = null; scheduleRoute(); fitTrip();
+  toast("Pickup and drop swapped");
+};
+
+/* ---------- mode / map interaction ---------- */
+function setMode(mode){
+  state.mode = mode;
+  document.querySelectorAll("#modeSeg button").forEach(b =>
+    b.classList.toggle("active", b.dataset.mode === mode));
+  $("chipMode").textContent = mode;
+}
+$("modeSeg").addEventListener("click", e => {
+  const btn = e.target.closest("button"); if (!btn) return;
+  setMode(btn.dataset.mode);
+  toast(`Tap the map to set ${state.mode}`);
+});
 for (const key of Object.keys(markers)){
+  markers[key].on("drag", e => {
+    const p = e.target.getLatLng();
+    state[key] = { lat:p.lat, lng:p.lng };
+    if (key !== "driver") { drawStraightRoute(); refreshTrip(); }
+  });
   markers[key].on("dragend", e => {
     const p = e.target.getLatLng();
-    state[key] = { lat:p.lat, lng:p.lng }; refreshCoords();
+    setPoint(key, p.lat, p.lng);
+    if (key !== "driver") reverseLabel(key);
+    toast(`${key[0].toUpperCase()+key.slice(1)} pin moved`);
   });
 }
 map.on("click", e => {
-  state[state.mode] = { lat:e.latlng.lat, lng:e.latlng.lng };
-  markers[state.mode].setLatLng(e.latlng); refreshCoords();
+  setPoint(state.mode, e.latlng.lat, e.latlng.lng);
+  if (state.mode !== "driver") reverseLabel(state.mode);
+  toast(`${state.mode[0].toUpperCase()+state.mode.slice(1)} set on map`);
 });
-$("modeSeg").addEventListener("click", e => {
-  const btn = e.target.closest("button"); if (!btn) return;
-  state.mode = btn.dataset.mode;
-  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("active", b === btn));
-  $("chipMode").textContent = state.mode;
-});
+
+/* geolocation */
+$("btnLocate").onclick = () => {
+  const btn = $("btnLocate");
+  if (!navigator.geolocation) { toast("Geolocation not supported on this device"); return; }
+  btn.classList.add("busy"); btn.disabled = true;
+  btn.innerHTML = `<span class="spinner dark" style="width:22px;height:22px"></span>`;
+  const done = () => { btn.classList.remove("busy"); btn.disabled = false;
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2" fill="#111" stroke="none"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`; };
+  navigator.geolocation.getCurrentPosition(pos => {
+    done();
+    const { latitude:lat, longitude:lng } = pos.coords;
+    if (meMarker) meMarker.setLatLng([lat,lng]);
+    else meMarker = L.marker([lat,lng], { icon:pinIcon("me"), zIndexOffset:700 }).addTo(map);
+    setPoint("pickup", lat, lng, { fly:true });
+    $("pickupAddr").value = "My location"; syncClear("pickup");
+    reverseLabel("pickup");
+    toast("Pickup set to your location");
+    log(`Geolocation pickup: ${lat.toFixed(4)}, ${lng.toFixed(4)}`, "ok");
+  }, err => {
+    done();
+    toast("Location unavailable — pickup kept at Marina Beach");
+    log("Geolocation failed: " + err.message, "warn");
+  }, { enableHighAccuracy:true, timeout:10000, maximumAge:60000 });
+};
+
+/* options */
 $("options").addEventListener("click", e => {
   const btn = e.target.closest(".option"); if (!btn) return;
   document.querySelectorAll("#options .option").forEach(o => o.classList.toggle("selected", o === btn));
   state.option = btn.dataset.option;
   state.optionMult = Number(btn.dataset.mult);
-  $("btnRequest").textContent = "Request " + state.option;
+  $("btnRequestLabel").textContent = "Request " + state.option;
 });
 $("btnSettingsTop").onclick = () => {
-  const box = $("settingsBox"); box.open = true;
-  box.scrollIntoView({ behavior:"smooth", block:"start" });
+  const box = $("settingsBox"); box.open = true; setExpanded(true);
+  setTimeout(() => box.scrollIntoView({ behavior:"smooth", block:"start" }), 80);
 };
-refreshCoords();
 
-/* ---------- helpers ---------- */
-function haversine(a, b){
-  const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180;
-  const h=Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;
-  return 2*R*Math.asin(Math.sqrt(h));
-}
-const fare = (a,b) => Math.round((50 + haversine(a,b)*12) * 100) / 100;
-
-async function api(kind, path, opts){
+/* ---------- API ---------- */
+async function api(kind, path, opts = {}, timeoutMs = 25000){
   if (state.forceDemo) throw new Error("demo-forced");
   const res = await fetch(apiBase(kind) + path, {
-    headers: { "Content-Type": "application/json" }, ...opts,
-    signal: AbortSignal.timeout(20000)
+    headers:{ "Content-Type":"application/json" }, ...opts,
+    signal: AbortSignal.timeout(timeoutMs)
   });
   if (!res.ok) throw new Error(kind + " API " + res.status);
   const text = await res.text();
   try { return JSON.parse(text); } catch { return text; }
 }
 function goDemo(why){
-  if (!state.demo){ setMode(true); log("APIs unreachable (" + why + ") — demo mode ON. Data below is simulated.", "warn"); }
+  if (!state.demo) {
+    setMode(true);
+    log("APIs unreachable (" + why + ") — demo mode ON. Data below is simulated.", "warn");
+    $("driversMeta").textContent = "Demo · simulated";
+  }
 }
 
-/* ---------- drivers ---------- */
+/* ---------- drivers: render + animate ---------- */
 function renderDrivers(list){
+  state.drivers = list;
   $("driverCount").textContent = list.length + " drivers nearby";
-  driverLayer.clearLayers();
-  $("drivers").innerHTML = list.length ? "" :
-    `<p class="hint">No drivers in radius. Seed demo drivers or update a driver location near pickup.</p>`;
-  list.forEach((d, i) => {
-    const lat = d.latitude ?? d.lat, lng = d.longitude ?? d.lng;
-    const dist = d.distanceInKm != null ? Number(d.distanceInKm).toFixed(2) + " km" : "";
-    const eta = d.distanceInKm != null ? Math.max(1, Math.round(Number(d.distanceInKm) * 3)) + " min away" : "";
-    $("drivers").innerHTML += `<div class="driver" style="animation-delay:${i*60}ms">
-      <div class="avatar">${CAR_SVG}</div>
-      <div class="d-meta"><b>${d.driverId}</b><span>${eta}${eta && dist ? " · " : ""}${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)}</span></div>
-      <span class="badge">${dist}</span></div>`;
-    L.marker([lat,lng], { icon: pinIcon("driver") }).addTo(driverLayer)
-      .bindPopup(`<b>${d.driverId}</b><br>${dist} away`);
+  const box = $("drivers");
+  box.innerHTML = list.length ? "" :
+    `<p class="hint">No drivers in radius yet. Tap “Seed demo drivers” or widen the radius.</p>`;
+  const seen = new Set();
+  list.forEach((d,i) => {
+    const lat = Number(d.latitude ?? d.lat), lng = Number(d.longitude ?? d.lng);
+    seen.add(d.driverId);
+    const dist = d.distanceInKm != null ? Number(d.distanceInKm) : haversine(state.pickup,{lat,lng});
+    d.distanceInKm = dist;
+    const row = document.createElement("button");
+    row.type = "button"; row.className = "driver"; row.style.animationDelay = (i*60) + "ms";
+    row.innerHTML = `<span class="avatar">${CAR_SVG}</span>
+      <span class="d-meta"><b>${esc(d.driverId)}</b>
+      <span>${Math.max(1,Math.round(dist*3))} min away · tap to view</span></span>
+      <span class="badge">${dist.toFixed(2)} km</span>`;
+    row.onclick = () => {
+      map.flyTo([lat,lng], 15, { duration:.7 });
+      driverMarkers.get(d.driverId)?.marker.openPopup();
+      if (window.innerWidth <= 700) setExpanded(false);
+    };
+    box.appendChild(row);
+    const existing = driverMarkers.get(d.driverId);
+    if (existing) {
+      existing.anchor = { lat, lng };
+      existing.marker.setPopupContent(`<b>${esc(d.driverId)}</b><br>${dist.toFixed(2)} km away`);
+    } else {
+      const marker = L.marker([lat,lng], { icon:pinIcon("driver"), zIndexOffset:300 }).addTo(map)
+        .bindPopup(`<b>${esc(d.driverId)}</b><br>${dist.toFixed(2)} km away`);
+      driverMarkers.set(d.driverId, {
+        marker, anchor:{ lat, lng }, current:{ lat, lng }, target:{ lat, lng }
+      });
+    }
   });
+  for (const [id, entry] of driverMarkers) {
+    if (!seen.has(id)) { entry.marker.remove(); driverMarkers.delete(id); }
+  }
+  refreshTrip();
 }
-async function updateDriver(id, pos){
+/* gentle driver movement so the map feels alive */
+setInterval(() => {
+  if (document.hidden || !driverMarkers.size) return;
+  for (const entry of driverMarkers.values()) {
+    entry.target = {
+      lat: entry.anchor.lat + (Math.random()-.5) * 0.0022,
+      lng: entry.anchor.lng + (Math.random()-.5) * 0.0022
+    };
+  }
+}, 2800);
+(function animateDrivers(){
+  requestAnimationFrame(animateDrivers);
+  if (document.hidden) return;
+  for (const entry of driverMarkers.values()) {
+    entry.current.lat += (entry.target.lat - entry.current.lat) * 0.035;
+    entry.current.lng += (entry.target.lng - entry.current.lng) * 0.035;
+    entry.marker.setLatLng([entry.current.lat, entry.current.lng]);
+  }
+})();
+
+async function updateDriver(id, pos, quiet){
   try {
     await api("location", "/api/v1/locations/drivers/update", {
-      method:"POST", body: JSON.stringify({ driverId:id, latitude:pos.lat, longitude:pos.lng }) });
-    setMode(false); log(`Driver ${id} location updated`, "ok");
-  } catch(e){
+      method:"POST", body:JSON.stringify({ driverId:id, latitude:pos.lat, longitude:pos.lng }) });
+    state.live.location = true;
+    if (!quiet) { setMode(false); log(`Driver ${id} location updated`, "ok"); toast(`Driver ${id} location updated`); }
+    return true;
+  } catch(e) {
     goDemo(e.message);
     const ex = state.demoDrivers.find(d => d.driverId === id);
     if (ex) Object.assign(ex, { latitude:pos.lat, longitude:pos.lng });
     else state.demoDrivers.push({ driverId:id, latitude:pos.lat, longitude:pos.lng });
-    log(`(demo) Driver ${id} location updated`, "warn");
+    if (!quiet) log(`(demo) Driver ${id} location updated`, "warn");
+    return false;
   }
 }
-$("btnUpdateDriver").onclick = () => updateDriver($("driverId").value.trim() || "driver-1", state.driver);
-$("btnSeed").onclick = async () => {
+async function seedDrivers(btn){
+  if (btn) setBusy(btn, true, "Seeding…");
   const spots = [[0.004,0.003],[-0.006,0.002],[0.002,-0.007],[-0.003,-0.004],[0.009,-0.002]];
-  for (let i=0;i<spots.length;i++)
-    await updateDriver("driver-" + (i+1), { lat: state.pickup.lat+spots[i][0], lng: state.pickup.lng+spots[i][1] });
-  toast("5 demo drivers seeded near pickup");
-  findNearby();
-};
-async function findNearby(){
+  await Promise.all(spots.map((s,i) =>
+    updateDriver("driver-" + (i+1),
+      { lat:state.pickup.lat+s[0], lng:state.pickup.lng+s[1] }, true)));
+  if (btn) setBusy(btn, false);
+  log("Seeded 5 drivers near pickup", state.demo ? "warn" : "ok");
+  toast("5 drivers seeded near pickup");
+  await findNearby();
+}
+async function findNearby(btn){
+  if (btn) setBusy(btn, true, "Searching…");
   const r = Number($("radius").value) || 5;
   try {
     const list = await api("location",
       `/api/v1/locations/drivers/nearby?latitude=${state.pickup.lat}&longitude=${state.pickup.lng}&radius=${r}`);
-    setMode(false); renderDrivers(Array.isArray(list) ? list : []);
-    log(`Nearby search: ${list.length} driver(s) within ${r} km`, "ok");
-  } catch(e){
+    state.live.location = true;
+    if (!state.forceDemo) setMode(false);
+    $("driversMeta").textContent = "Live · Redis Geo";
+    renderDrivers(Array.isArray(list) ? list : []);
+    log(`Nearby search: ${(list||[]).length} driver(s) within ${r} km`, "ok");
+    if (btn) toast(`${(list||[]).length} driver(s) within ${r} km`);
+  } catch(e) {
     goDemo(e.message);
     const list = state.demoDrivers
-      .map(d => ({ ...d, distanceInKm: haversine(state.pickup, {lat:d.latitude, lng:d.longitude}) }))
+      .map(d => ({ ...d, distanceInKm:haversine(state.pickup,{lat:d.latitude,lng:d.longitude}) }))
       .filter(d => d.distanceInKm <= r).sort((a,b) => a.distanceInKm-b.distanceInKm);
     renderDrivers(list);
     log(`(demo) Nearby search: ${list.length} driver(s)`, "warn");
-  }
+    if (btn) toast(`${list.length} demo driver(s) nearby`);
+  } finally { if (btn) setBusy(btn, false); }
 }
-$("btnNearby").onclick = findNearby;
+$("btnUpdateDriver").onclick = async e => {
+  setBusy(e.currentTarget, true, "Updating…");
+  await updateDriver($("driverId").value.trim() || "driver-1", state.driver);
+  setBusy(e.currentTarget, false);
+  findNearby();
+};
+$("btnSeed").onclick = e => seedDrivers(e.currentTarget);
+$("btnNearby").onclick = e => findNearby(e.currentTarget);
+$("radius").addEventListener("change", () => findNearby());
+/* keep driver list fresh */
+setInterval(() => { if (!document.hidden && !state.ride) findNearby(); }, 30000);
 
 /* ---------- ride ---------- */
 function renderRide(ride){
   state.ride = ride;
   $("rideBox").style.display = "block";
-  $("rideStatus").textContent = String(ride.status || "—").replaceAll("_"," ").toLowerCase();
-  $("rideId").textContent = state.option + " · Ride " + String(ride.id || "").slice(0, 13) + "…";
+  const status = String(ride.status || "—");
+  $("rideStatus").textContent = status.replaceAll("_"," ").toLowerCase();
+  $("rideId").textContent = state.option + " · Ride " + String(ride.id || "").slice(0,13) + "…";
   $("rideFare").textContent = "₹" + Number(ride.actualFare || ride.estimatedFare || 0).toFixed(0);
-  $("rideDriver").textContent = ride.driverId || "Matching via Kafka…";
+  const nearest = state.drivers[0]?.driverId;
+  $("rideDriver").textContent = ride.driverId ||
+    (nearest ? nearest + " (nearest, matching…)" : "Matching via Kafka…");
   $("rideRoute").textContent = `${$("pickupAddr").value} → ${$("dropAddr").value}`;
-  const s = ride.status;
-  $("btnStart").disabled = !["MATCHING","ACCEPTED","REQUESTED"].includes(s);
-  $("btnComplete").disabled = s !== "RIDE_STARTED";
-  $("btnCancel").disabled = ["COMPLETED","CANCELLED"].includes(s);
-  $("rideBox").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  $("btnStart").disabled = !["MATCHING","ACCEPTED","REQUESTED"].includes(status);
+  $("btnComplete").disabled = status !== "RIDE_STARTED";
+  $("btnCancel").disabled = ["COMPLETED","CANCELLED"].includes(status);
+  setExpanded(true);
+  setTimeout(() => $("rideBox").scrollIntoView({ behavior:"smooth", block:"nearest" }), 80);
+}
+function pollRide(){
+  clearInterval(state.pollTimer);
+  if (!state.ride || state.demo) return;
+  let tries = 0;
+  state.pollTimer = setInterval(async () => {
+    if (!state.ride || ++tries > 24 ||
+        ["COMPLETED","CANCELLED"].includes(state.ride.status)) {
+      clearInterval(state.pollTimer); return;
+    }
+    try {
+      const ride = await api("ride", `/api/v1/rides/${state.ride.id}`, {}, 15000);
+      if (ride && ride.status !== state.ride.status) {
+        renderRide(ride);
+        log(`Ride status: ${ride.status}`, "ok");
+        toast("Ride " + String(ride.status).replaceAll("_"," ").toLowerCase());
+      } else if (ride?.driverId && !state.ride.driverId) renderRide(ride);
+    } catch { /* keep polling quietly */ }
+  }, 5000);
 }
 $("btnRequest").onclick = async () => {
+  const btn = $("btnRequest");
+  setBusy(btn, true, "Requesting " + state.option + "…");
   const payload = {
     riderId: $("riderId").value.trim() || "rider-1",
     pickupLatitude: state.pickup.lat, pickupLongitude: state.pickup.lng,
@@ -521,58 +1030,88 @@ $("btnRequest").onclick = async () => {
     dropAddress: $("dropAddr").value
   };
   try {
-    const ride = await api("ride", "/api/v1/rides/request", { method:"POST", body: JSON.stringify(payload) });
-    setMode(false); renderRide(ride);
-    log(`Ride requested · est. ₹${ride.estimatedFare} · matching-service notified via Kafka`, "ok");
+    const ride = await api("ride", "/api/v1/rides/request",
+      { method:"POST", body:JSON.stringify(payload) });
+    state.live.ride = true; setMode(false); renderRide(ride); pollRide();
+    log(`Ride requested · est. ₹${ride.estimatedFare} · status ${ride.status}`, "ok");
     toast("Ride requested — matching a driver…");
-  } catch(e){
+  } catch(e) {
     goDemo(e.message);
     renderRide({ id:"demo-ride-" + (state.demoRideSeq++), status:"MATCHING",
-      estimatedFare: Math.round(fare(state.pickup, state.drop) * state.optionMult),
-      driverId: state.demoDrivers[0]?.driverId || "driver-1" });
+      estimatedFare:Math.round(fareFor(tripKm()) * state.optionMult),
+      driverId: state.drivers[0]?.driverId || state.demoDrivers[0]?.driverId || "driver-1" });
     log("(demo) Ride requested with simulated fare", "warn");
     toast("Demo ride created");
-  }
+  } finally { setBusy(btn, false); }
 };
-async function rideAction(action){
-  if (!state.ride) return;
+async function rideAction(action, btn){
+  if (!state.ride) { toast("Request a ride first"); return; }
+  setBusy(btn, true, "Working…");
   try {
     const ride = await api("ride", `/api/v1/rides/${state.ride.id}/${action}`, { method:"PUT" });
-    renderRide(ride); log(`Ride ${action}: ${ride.status}`, "ok");
-  } catch(e){
-    if (!state.demo && !state.forceDemo) { log("Ride action failed: " + e.message, "err"); toast("API error — see activity log"); return; }
-    const next = { start:"RIDE_STARTED", complete:"COMPLETED", cancel:"CANCELLED" }[action];
-    renderRide({ ...state.ride, status: next,
-      actualFare: action === "complete" ? state.ride.estimatedFare : state.ride.actualFare });
-    log(`(demo) Ride ${action}: ${next}`, "warn");
-  }
+    renderRide(ride);
+    log(`Ride ${action}: ${ride.status}`, "ok");
+    toast("Ride " + String(ride.status).replaceAll("_"," ").toLowerCase());
+    if (["COMPLETED","CANCELLED"].includes(ride.status)) clearInterval(state.pollTimer);
+  } catch(e) {
+    if (!state.demo && !state.forceDemo) {
+      log("Ride action failed: " + e.message, "err");
+      toast("API error — see activity log");
+    } else {
+      const next = { start:"RIDE_STARTED", complete:"COMPLETED", cancel:"CANCELLED" }[action];
+      renderRide({ ...state.ride, status:next,
+        actualFare: action === "complete" ? state.ride.estimatedFare : state.ride.actualFare });
+      log(`(demo) Ride ${action}: ${next}`, "warn");
+      toast("Ride " + next.replaceAll("_"," ").toLowerCase());
+    }
+  } finally { setBusy(btn, false); }
 }
-$("btnStart").onclick = () => rideAction("start");
-$("btnComplete").onclick = () => rideAction("complete");
-$("btnCancel").onclick = () => rideAction("cancel");
+$("btnStart").onclick = e => rideAction("start", e.currentTarget);
+$("btnComplete").onclick = e => rideAction("complete", e.currentTarget);
+$("btnCancel").onclick = e => rideAction("cancel", e.currentTarget);
 
 /* ---------- settings ---------- */
 $("btnSaveCfg").onclick = () => {
   localStorage.setItem("cfgLocation", $("cfgLocation").value.trim());
   localStorage.setItem("cfgRide", $("cfgRide").value.trim());
-  state.forceDemo = false; toast("API URLs saved — reconnecting"); probe();
+  state.forceDemo = false; toast("API URLs saved — reconnecting"); boot();
 };
 $("btnDemo").onclick = () => {
   state.forceDemo = !state.forceDemo;
-  setMode(state.forceDemo, state.forceDemo ? "Demo mode (forced)" : "Connecting…");
+  if (state.forceDemo) { setMode(true, "Demo mode (forced)"); seedDrivers(); }
+  else { setConnecting(); boot(); }
   log(state.forceDemo ? "Demo mode forced ON" : "Demo mode off — using live APIs", "warn");
-  if (!state.forceDemo) probe();
+  toast(state.forceDemo ? "Demo mode on" : "Connecting to live APIs…");
 };
 
-/* ---------- boot probe ---------- */
-async function probe(){
-  try {
-    await api("location", `/api/v1/locations/drivers/nearby?latitude=${state.pickup.lat}&longitude=${state.pickup.lng}&radius=5`);
-    setMode(false); log("Location API reachable: " + apiBase("location"), "ok");
-  } catch(e){ goDemo(e.message); }
+/* ---------- boot: wake services, seed + fetch drivers ---------- */
+async function ping(kind){
+  try { await api(kind, "/actuator/health", {}, 45000); state.live[kind] = true; }
+  catch { state.live[kind] = false; }
+  return state.live[kind];
 }
-log("Uber Maps UI ready. Seed drivers → find nearby → request ride.");
-probe();
+async function boot(){
+  setConnecting("Waking services…");
+  $("bootMsg").textContent = "Waking backend services…";
+  const [loc, ride] = await Promise.all([ping("location"), ping("ride")]);
+  if (loc || ride) {
+    setMode(false, loc && ride ? "Live" : "Live (partial)");
+    log(`Health: location ${loc ? "UP" : "down"}, ride ${ride ? "UP" : "down"}`, loc && ride ? "ok" : "warn");
+    $("driversMeta").textContent = "Live · Redis Geo";
+  } else {
+    goDemo("health check failed");
+  }
+  await seedDrivers();
+}
+scheduleRoute();
+syncViewport();
+log("Uber Maps ready — search a place, tap the map, or use your location.");
+requestAnimationFrame(() => {
+  $("boot").classList.add("done");
+  setTimeout(() => { $("boot").remove(); map.invalidateSize(); fitTrip(); }, 450);
+});
+boot();
+});
 </script>
 </body>
 </html>
