@@ -21,7 +21,8 @@ public class MatchingService {
     private final LocationServiceClient locationServiceClient;
     private final KafkaTemplate<String, RideMatchedEvent> kafkaTemplate;
 
-    private static final String RIDE_MATCHED_TOPIC = "ride.matched";
+    private static final String RIDE_MATCHED_TOPIC =
+            System.getenv().getOrDefault("RIDE_MATCHED_TOPIC", "ride.matched");
     private static final double DEFAULT_SEARCH_RADIUS_KM = 5.0;
 
     /**

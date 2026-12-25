@@ -22,7 +22,7 @@ public class RideEventConsumer {
      */
 
     @KafkaListener(
-            topics = "ride.requested",
+            topics = "${RIDE_REQUESTED_TOPIC:ride.requested}",
             groupId = "matching-service-group"
     )
     public void consumeRideRequestedEvent(RideRequestedEvent event){

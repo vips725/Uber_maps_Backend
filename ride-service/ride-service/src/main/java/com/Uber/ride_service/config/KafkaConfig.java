@@ -10,11 +10,11 @@ public class KafkaConfig {
 
     @Bean
     public NewTopic rideRequestedTopic() {
-        return TopicBuilder.name("ride.requested").partitions(3).replicas(1).build();
+        return TopicBuilder.name(System.getenv().getOrDefault("RIDE_REQUESTED_TOPIC", "ride.requested")).partitions(3).replicas(1).build();
     }
 
     @Bean
     public NewTopic rideMatchedTopic() {
-        return TopicBuilder.name("ride.matched").partitions(3).replicas(1).build();
+        return TopicBuilder.name(System.getenv().getOrDefault("RIDE_MATCHED_TOPIC", "ride.matched")).partitions(3).replicas(1).build();
     }
 }

@@ -23,7 +23,8 @@ public class RideService {
     private final RideRepository rideRepository;
     private final KafkaTemplate<String, RideRequestedEvent> kafkaTemplate;
 
-    private static final String RIDE_REQUESTED_TOPIC = "ride.requested";
+    private static final String RIDE_REQUESTED_TOPIC =
+            System.getenv().getOrDefault("RIDE_REQUESTED_TOPIC", "ride.requested");
 
     // Create ride in DB with REQUESTED status
     public RideResponse requestRide(RideRequest request) {
