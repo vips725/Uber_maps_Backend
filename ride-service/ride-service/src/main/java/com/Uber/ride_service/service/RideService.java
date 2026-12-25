@@ -113,7 +113,7 @@ public class RideService {
         return mapToResponse(ride);
     }
 
-    public List<RideResponse> getRidesByRider(String rideId) {
+    public List<RideResponse> getRidesByRiderId(String rideId) {
         return rideRepository.findByIdOrderByCreatedAtDesc(rideId).stream()
                 .map(this::mapToResponse).collect(Collectors.toList());
     }
